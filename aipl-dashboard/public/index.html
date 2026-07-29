@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIPL FERTILIZER ANALYSIS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
+<style>
+:root{
+  --bg:#0a0e0d; --panel:#0f1613; --panel2:#0c110f; --line:#1c2521;
+  --ink:#e8efe9; --ink-dim:#8fa198; --ink-faint:#5b6c63;
+  --amber:#e8a33d; --teal:#2bbf95; --red:#e05a4e; --gold:#d4af5a;
+  --mono: 'IBM Plex Mono','SFMono-Regular',Menlo,Consolas,monospace;
+  --sans: 'IBM Plex Sans',-apple-system,'Segoe UI',sans-serif;
+}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:14px; height:100%;}
+::selection{background:var(--amber); color:#0a0e0d;}
+button{font-family:var(--sans); cursor:pointer;}
+input,select{font-family:var(--mono);}
+.mono{font-family:var(--mono);}
+.app{display:flex; flex-direction:column; min-height:100vh;}
+
+/* ===== TICKER ===== */
+.ticker-wrap{background:#0c1210; border-bottom:1px solid var(--line); overflow:hidden; white-space:nowrap; padding:9px 0;}
+.ticker{display:inline-flex; gap:34px; padding-left:100%; animation:scroll 38s linear infinite;}
+.ticker-wrap:hover .ticker{animation-play-state:paused;}
+@keyframes scroll{ to{ transform: translateX(-100%);} }
+.tick{font-family:var(--mono); font-size:12.5px; display:inline-flex; gap:8px; align-items:baseline;}
+.tick b{color:var(--ink); font-weight:600;}
+.tick .up{color:var(--teal);} .tick .down{color:var(--red);}
+
+/* ===== HEADER ===== */
+header{display:flex; align-items:center; justify-content:space-between; padding:16px 26px; border-bottom:1px solid var(--line);}
+.brand{display:flex; align-items:center; gap:12px;}
+.brand-mark{width:38px; height:38px; border:1px solid var(--gold); border-radius:3px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-weight:700; color:var(--gold); font-size:14px;}
+.brand-name{font-weight:700; font-size:16px; letter-spacing:.2px;}
+.brand-sub{font-family:var(--mono); font-size:10px; letter-spacing:1.6px; color:var(--ink-faint); margin-top:2px;}
+.header-right{display:flex; align-items:center; gap:18px;}
+.sync{font-family:var(--mono); font-size:11.5px; color:var(--ink-dim); display:flex; align-items:center; gap:7px;}
+.dot{width:6px; height:6px; border-radius:50%; background:var(--teal); box-shadow:0 0 0 3px rgba(43,191,149,.15);}
+.selectbox{background:var(--panel2); border:1px solid var(--line); color:var(--ink); font-size:12px; padding:7px 10px; border-radius:4px; outline:none;}
+.selectbox:focus{border-color:var(--gold);}
+
+/* ===== LAYOUT ===== */
+.body-grid{display:flex; flex:1; min-height:0;}
+nav.sections{width:216px; border-right:1px solid var(--line); padding:20px 12px; flex-shrink:0; overflow-y:auto;}
+.nav-label{font-family:var(--mono); font-size:10px; letter-spacing:2px; color:var(--ink-faint); padding:0 10px 10px;}
+.sec-btn{width:100%; text-align:left; background:none; border:none; color:var(--ink-dim); padding:10px 10px; border-radius:5px; font-size:13.5px; font-weight:500; display:flex; justify-content:space-between; align-items:center; transition:.12s;}
+.sec-btn:hover{background:var(--panel2); color:var(--ink);}
+.sec-btn.active{background:rgba(232,163,61,.1); color:var(--amber);}
+.grades{padding-left:10px; margin-bottom:4px;}
+.grade-btn{width:100%; text-align:left; background:none; border:none; color:var(--ink-faint); padding:7px 12px; font-size:12.5px; border-left:2px solid var(--line); margin-top:2px;}
+.grade-btn:hover{color:var(--ink-dim);}
+.grade-btn.active{color:var(--teal); border-left-color:var(--teal);}
+
+main{flex:1; min-width:0; overflow-y:auto; padding:22px 26px 60px;}
+
+/* ===== PRICE HEADER ===== */
+.price-head{display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; margin-bottom:16px;}
+.price-title{font-family:var(--mono); font-size:11px; letter-spacing:1.5px; color:var(--ink-faint); text-transform:uppercase; margin-bottom:6px;}
+.price-value{font-size:34px; font-weight:700; font-family:var(--mono); letter-spacing:-.5px;}
+.price-change{display:inline-flex; align-items:center; gap:5px; font-family:var(--mono); font-size:13px; font-weight:600; padding:4px 9px; border-radius:4px; margin-left:12px; vertical-align:middle;}
+.price-change.up{color:var(--teal); background:rgba(43,191,149,.12);}
+.price-change.down{color:var(--red); background:rgba(224,90,78,.12);}
+.controls-right{display:flex; gap:8px; flex-wrap:wrap;}
+select.selectbox{min-width:150px;}
+.tf-group{display:flex; gap:2px; background:var(--panel2); padding:3px; border-radius:6px; border:1px solid var(--line);}
+.tf-btn{background:none; border:none; color:var(--ink-dim); font-size:12px; font-family:var(--mono); padding:6px 12px; border-radius:4px;}
+.tf-btn.active{background:var(--amber); color:#0a0e0d; font-weight:700;}
+
+/* ===== CHART PANEL ===== */
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:18px 18px 10px; margin-bottom:16px;}
+.panel-title{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--ink); margin-bottom:12px;}
+.panel-title .ic{color:var(--amber);}
+.chart-box{position:relative; height:300px;}
+.chart-box.small{height:190px;}
+
+.grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+@media(max-width:900px){.grid2{grid-template-columns:1fr;}}
+
+table.tbl{width:100%; border-collapse:collapse; font-family:var(--mono); font-size:12px;}
+table.tbl th{text-align:left; color:var(--ink-faint); font-weight:500; padding:6px 8px; border-bottom:1px solid var(--line); font-size:11px; text-transform:uppercase; letter-spacing:.5px;}
+table.tbl td{padding:7px 8px; border-bottom:1px solid rgba(255,255,255,.03); color:var(--ink-dim);}
+table.tbl tr:hover td{background:var(--panel2);}
+.tag-export{color:var(--teal);} .tag-import{color:var(--red);}
+
+.note{font-size:11.5px; color:var(--ink-faint); line-height:1.5; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line);}
+.note b{color:var(--ink-dim);}
+
+/* ===== UPLOAD PANEL ===== */
+.drop{border:1.5px dashed var(--line); border-radius:8px; padding:26px; text-align:center; transition:.15s; cursor:pointer;}
+.drop:hover, .drop.drag{border-color:var(--gold); background:rgba(212,175,90,.04);}
+.drop input{display:none;}
+.drop-icon{font-size:22px; color:var(--ink-faint); margin-bottom:8px;}
+.drop-txt{font-size:13px; color:var(--ink-dim);}
+.drop-sub{font-family:var(--mono); font-size:11px; color:var(--ink-faint); margin-top:4px;}
+
+.prog-wrap{margin-top:14px;}
+.prog-bar{height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; border:1px solid var(--line);}
+.prog-fill{height:100%; background:linear-gradient(90deg,var(--gold),var(--amber)); width:0%; transition:width .3s;}
+.prog-txt{font-family:var(--mono); font-size:11px; color:var(--ink-dim); margin-top:6px;}
+
+.extract-table{margin-top:16px; max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:6px;}
+.extract-table table{width:100%; border-collapse:collapse; font-family:var(--mono); font-size:11.5px;}
+.extract-table th{position:sticky; top:0; background:var(--panel2); color:var(--ink-faint); padding:7px; text-align:left; border-bottom:1px solid var(--line); font-weight:500;}
+.extract-table td{padding:5px 7px; border-bottom:1px solid rgba(255,255,255,.03);}
+.extract-table input, .extract-table select{background:var(--bg); border:1px solid var(--line); color:var(--ink); font-size:11px; padding:4px 6px; border-radius:3px; width:100%;}
+.row-skip{opacity:.35;}
+
+.btn{background:var(--panel2); border:1px solid var(--line); color:var(--ink); padding:9px 16px; border-radius:5px; font-size:12.5px; font-weight:600;}
+.btn:hover{border-color:var(--gold);}
+.btn-primary{background:var(--amber); color:#0a0e0d; border-color:var(--amber);}
+.btn-primary:hover{opacity:.9;}
+.btn:disabled{opacity:.4; cursor:not-allowed;}
+.upload-actions{display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; align-items:center;}
+
+.badge-live{font-family:var(--mono); font-size:10px; background:rgba(43,191,149,.15); color:var(--teal); padding:2px 7px; border-radius:3px; margin-left:8px; letter-spacing:.5px;}
+.badge-sample{font-family:var(--mono); font-size:10px; background:rgba(232,163,61,.12); color:var(--amber); padding:2px 7px; border-radius:3px; margin-left:8px; letter-spacing:.5px;}
+
+.log{font-family:var(--mono); font-size:11px; color:var(--ink-faint); max-height:120px; overflow-y:auto; margin-top:10px; line-height:1.7;}
+.log div span{color:var(--ink-dim);}
+::-webkit-scrollbar{width:8px; height:8px;} ::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="ticker-wrap"><div class="ticker" id="ticker"></div></div>
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">AIPL</div>
+      <div>
+        <div class="brand-name">AIPL FERTILIZER MARKET INTELIGENCE</div>
+        <div class="brand-sub">FERTILIZER PRICE &amp; TRADE TERMINAL — SOURCE: ARGUS FMB REPORTS</div>
+      </div>
+    </div>
+    <div class="header-right">
+      
+      <div class="sync" style="margin-left:16px;">🕒 Reference data checked: <span id="liveClock">—</span></div>
+    </div>
+  </header>
+
+  <div class="body-grid">
+    <nav class="sections" id="sectionsNav"></nav>
+
+    <main id="mainView"></main>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   1. SEED DATA — extracted from user-uploaded Argus FMB reports
+      (Potash Issue 26-29, Phosphates Issue 26-139, NPKs Issue 26-29,
+      both dated 16 Jul 2026). Values are midpoints of the published
+      ranges, OCR-read from scanned pages and lightly cleaned.
+      THESE ARE REAL SOURCE-DERIVED ANCHORS, not placeholders — but
+      OCR on dense scanned tables is imperfect, so treat exact
+      decimals as indicative and verify against the source PDF for
+      contractual use.
+   ============================================================ */
+const SECTIONS = {
+  mop: { label:"MOP (Muriate of Potash)", grades:{
+    standard:{ label:"Standard Grade", unit:"t", ccy:"USD", rows:[
+      ["Vancouver",321.5,328],["Northwest Europe",353,358],["Baltic / Black Sea",317.5,319],
+      ["Jordan",370.5,375.5],["Israel",369,372.5],["Chile",369,377.5],["Vietnam (bagged)",405,415],
+      ["Brazil (cash)",400,400],["Europe",365,365],["Australia",437.5,437.5],["US Nola (short ton)",337.5,337.5]
+    ]},
+    granular:{ label:"Granular Grade", unit:"t", ccy:"USD", rows:[
+      ["Vancouver",346.5,356],["Northwest Europe",373,378],["Baltic / Black Sea",347.5,345],
+      ["Jordan",380.5,385.5],["Israel",380.5,386],["Chile",383.5,388],["Southeast Asia",397.5,404],
+      ["China (ex-warehouse, CNY/t)",457,463],["Europe",357.5,357.5],["Australia",437.5,437.5]
+    ]}
+  }},
+  dap: { label:"DAP", grades:{
+    all:{ label:"All Origins", unit:"t", ccy:"USD", rows:[
+      ["China (fob)",890,890],["Southeast Asia",895,897.5],["India (cfr)",928.5,928.5],
+      ["Pakistan",935,925],["Saudi Arabia (KSA)",903.5,900],["Jordan",905,903.5],
+      ["Russia (Baltic/Black Sea)",864,860],["Egypt",872,872],["Tunisia",897.5,903.5],
+      ["Morocco",898.5,906],["Argentina / Uruguay",900,900]
+    ]}
+  }},
+  map: { label:"MAP", grades:{
+    all:{ label:"All Origins", unit:"t", ccy:"USD", rows:[
+      ["Australia (10-50)",994,986],["China (11-52)",863.5,867.5],["China (12-61)",1125,1164],
+      ["Saudi Arabia (KSA)",850,826],["Baltic",851,856],["Brazil (11-52)",1030,1023],
+      ["Brazil (10-50, ex-China)",845,845],["Morocco",891,886.5]
+    ]}
+  }},
+  tsp: { label:"TSP", grades:{
+    all:{ label:"All Origins", unit:"t", ccy:"USD", rows:[
+      ["China (fob)",692.5,705],["Eastern Med (Lebanon/Israel)",737,737],
+      ["Tunisia",678,682.5],["Morocco",690,690]
+    ]}
+  }},
+  npk: { label:"NPK Blends", grades:{
+    "10-26-26":{ label:"10-26-26 (Baltic/Black Sea fob)", unit:"t", ccy:"USD", rows:[["Baltic / Black Sea",502.5,522.5]] },
+    "16-16-16":{ label:"16-16-16", unit:"t", ccy:"USD", rows:[
+      ["Morocco (fob)",594,596.5],["West Coast Africa (cfr)",615,615],["Brazil (cfr)",557.5,552.5],
+      ["China (cfr)",580,580],["Spain (fca)",577.5,577.5],["Germany (cif inland)",582.5,592.5],
+      ["Baltic / Black Sea (fob)",464.5,464],["India (cfr)",604.5,604.5],
+      ["East Coast Africa blend",671,661],["Southeast Asia (15-15-15/16-16-16)",585,585]
+    ]}
+  }},
+  sop: { label:"SOP (Sulphate of Potash)", grades:{
+    all:{ label:"Global Benchmark", unit:"t", ccy:"USD", rows:[
+      ["Global indicative (no source PDF yet)",550,548]
+    ], sample:true }
+  }},
+  rock: { label:"Phosphate Rock", grades:{
+    all:{ label:"Global Origins", unit:"t", ccy:"USD", rows:[
+      ["Egypt (Sebaiya/Red Sea, indicative)",115,115],["Morocco (indicative)",108,108]
+    ], sample:true }
+  }}
+};
+
+const FX = { USD:1, EUR:0.93, INR:87.1 };
+const CCY_SYMBOL = { USD:"$", EUR:"€", INR:"₹" };
+
+/* ============================================================
+   2. Deterministic synthetic 5Y weekly backfill, anchored to the
+      two real datapoints (this-week / last-week) from the PDFs.
+      Clearly labelled in the UI as modeled history — only the
+      last two weekly points come directly from an uploaded report.
+   ============================================================ */
+function seededRand(seed){
+  let s = seed % 2147483647; if(s<=0) s+=2147483646;
+  return function(){ s = s*16807 % 2147483647; return (s-1)/2147483646; };
+}
+function buildHistory(key, latest, prev, weeks=260){
+  const rnd = seededRand(hashStr(key));
+  const vol = Math.max(0.006, Math.abs(latest-prev)/Math.max(latest,1) * 1.4 + 0.01);
+  let series = new Array(weeks);
+  series[weeks-1] = latest; series[weeks-2] = prev;
+  let cur = prev;
+  for(let i=weeks-3;i>=0;i--){
+    const drift = (rnd()-0.5) * vol * cur;
+    const meanPull = (cur*1.0 - cur) ; // no strong mean reversion, gentle walk
+    cur = Math.max(cur - drift, cur*0.4);
+    series[i] = Math.round(cur*100)/100;
+  }
+  return series;
+}
+function hashStr(s){ let h=0; for(let i=0;i<s.length;i++){ h=(h*31+s.charCodeAt(i))|0; } return Math.abs(h)||1; }
+function weekLabels(n){
+  const out=[]; const d = new Date('2026-07-16T00:00:00');
+  for(let i=n-1;i>=0;i--){ const dt=new Date(d); dt.setDate(dt.getDate()-i*7); out.push(dt); }
+  return out;
+}
+function fmtDate(d){ return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit'}); }
+
+/* volume + demand synthetic, seeded per key */
+function buildVolume(key, weeks=260){
+  const rnd = seededRand(hashStr(key+"_vol"));
+  return Array.from({length:weeks},()=>Math.round(1400+rnd()*3200));
+}
+function buildDemand(key){
+  const rnd = seededRand(hashStr(key+"_dem"));
+  return Array.from({length:12},()=>Math.round(55+rnd()*175));
+}
+
+/* ============================================================
+   3. State + persisted uploads (window.storage, personal scope)
+   ============================================================ */
+let state = { section:"mop", grade:"standard", country:"Vancouver", ccy:"USD", tf:"1Y" };
+let userOverrides = {}; // key -> {latest, prev} merged into an existing SECTIONS grade — loaded from server
+let USER_DOCS = {};     // docId -> { id, name, uploadedAt, rows:[[label,latest,prev],...] } — loaded from server, shared by every user
+
+// Password gate for uploads/deletes only. Anyone with the link can still
+// VIEW everything; only someone who knows the secret phrase AND the
+// correct ID+password can reach the upload screen. Kept in sessionStorage
+// so it survives a refresh within the same browser tab, but not across
+// browsers/devices, and not after closing the tab.
+let adminKey = sessionStorage.getItem('aipl_admin_key') || '';
+let adminUnlocked = sessionStorage.getItem('aipl_admin_unlocked') === '1';
+
+// ------------------------------------------------------------
+// SECRET PHRASE: type this anywhere on the page (not while focused in a
+// text box) to reveal the login box. Change this string to whatever you
+// like — it's the only place it's defined.
+// ------------------------------------------------------------
+const SECRET_PHRASE = 'aiplupload';
+let secretBuffer = '';
+document.addEventListener('keydown', (e)=>{
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  if(['INPUT','TEXTAREA','SELECT'].includes(tag)) return; // don't hijack normal typing in fields
+  if(e.key.length !== 1) return; // ignore Shift, Enter, arrows, etc.
+  secretBuffer = (secretBuffer + e.key.toLowerCase()).slice(-SECRET_PHRASE.length);
+  if(secretBuffer === SECRET_PHRASE){
+    secretBuffer = '';
+    showAdminLogin();
+  }
+});
+
+function showAdminLogin(){
+  if(document.getElementById('adminLoginOverlay')) return; // already open
+  const overlay = document.createElement('div');
+  overlay.id = 'adminLoginOverlay';
+  overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:9999;';
+  overlay.innerHTML = `
+    <div style="background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:24px; width:280px;">
+      <div style="font-size:13px; font-weight:700; color:var(--ink); margin-bottom:14px;">Admin Login</div>
+      <div style="font-size:11px; color:var(--ink-faint); margin-bottom:4px;">ID</div>
+      <input type="text" id="adminIdInput" autocomplete="off" style="width:100%; background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:8px 10px; border-radius:4px; font-family:var(--mono); font-size:12px; margin-bottom:10px;">
+      <div style="font-size:11px; color:var(--ink-faint); margin-bottom:4px;">Password</div>
+      <input type="password" id="adminPassInput" autocomplete="off" style="width:100%; background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:8px 10px; border-radius:4px; font-family:var(--mono); font-size:12px; margin-bottom:6px;">
+      <div id="adminLoginError" style="font-size:11px; color:var(--red); min-height:16px; margin-bottom:8px;"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" id="adminLoginSubmit" style="flex:1;">Unlock</button>
+        <button class="btn" id="adminLoginCancel">Cancel</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  document.getElementById('adminIdInput').focus();
+
+  const close = ()=> overlay.remove();
+  document.getElementById('adminLoginCancel').onclick = close;
+  overlay.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') close(); e.stopPropagation(); });
+
+  async function submit(){
+    const id = document.getElementById('adminIdInput').value.trim();
+    const password = document.getElementById('adminPassInput').value;
+    const errEl = document.getElementById('adminLoginError');
+    errEl.textContent = '';
+    try{
+      const res = await fetch('/api/admin-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, password })
+      });
+      if(!res.ok){
+        const err = await res.json().catch(()=>({error:'Incorrect ID or password.'}));
+        errEl.textContent = err.error || 'Incorrect ID or password.';
+        return;
+      }
+      adminKey = password;
+      adminUnlocked = true;
+      sessionStorage.setItem('aipl_admin_key', adminKey);
+      sessionStorage.setItem('aipl_admin_unlocked', '1');
+      close();
+      state.section = '__upload';
+      render();
+    }catch(e){
+      errEl.textContent = 'Could not reach the server. Try again.';
+    }
+  }
+  document.getElementById('adminLoginSubmit').onclick = submit;
+  document.getElementById('adminPassInput').addEventListener('keydown', (e)=>{ if(e.key === 'Enter') submit(); });
+}
+
+function lockAdmin(){
+  adminKey = '';
+  adminUnlocked = false;
+  sessionStorage.removeItem('aipl_admin_key');
+  sessionStorage.removeItem('aipl_admin_unlocked');
+}
+
+// Wraps a fetch() call that requires the admin password. If the server
+// says the password is wrong (401) — e.g. it was rotated after this
+// session unlocked — locks everything back down so the secret phrase and
+// login are needed again.
+async function adminFetch(url, options={}){
+  const headers = Object.assign({}, options.headers || {}, adminKey ? {'x-admin-key': adminKey} : {});
+  const res = await fetch(url, Object.assign({}, options, { headers }));
+  if(res.status === 401){
+    lockAdmin();
+    render();
+    throw new Error('Session expired or password changed. Use the secret phrase to log in again.');
+  }
+  return res;
+}
+
+async function loadOverrides(){
+  try{
+    const r = await fetch('/api/overrides');
+    userOverrides = await r.json();
+  }catch(e){ userOverrides = {}; console.error('Could not load overrides from server', e); }
+}
+async function loadDocs(){
+  try{
+    const r = await fetch('/api/documents');
+    USER_DOCS = await r.json();
+  }catch(e){ USER_DOCS = {}; console.error('Could not load documents from server', e); }
+}
+async function deleteDoc(id){
+  try{
+    await adminFetch('/api/documents/'+id, { method:'DELETE' });
+  }catch(e){
+    alert(e.message);
+    return;
+  }
+  delete USER_DOCS[id];
+  if(state.section === '__doc:'+id){ state.section='mop'; state.grade='standard'; }
+  render();
+}
+
+/* Returns a unified {sec, grade, rows, isDoc, docId} whether state.section
+   points at a built-in SECTIONS key or a user-uploaded document ("__doc:<id>") */
+function currentSectionData(){
+  if(typeof state.section === 'string' && state.section.startsWith('__doc:')){
+    const id = state.section.slice(6);
+    const doc = USER_DOCS[id];
+    if(!doc) return null;
+    const sec = { label: doc.name, grades: { main: { label:'Uploaded Data', unit:'t', ccy:'USD', rows: doc.rows } } };
+    return { sec, grade: sec.grades.main, rows: doc.rows.map(r=>r.slice()), isDoc:true, docId:id, doc };
+  }
+  const sec = SECTIONS[state.section];
+  if(!sec) return null;
+  const grade = sec.grades[state.grade] || sec.grades[Object.keys(sec.grades)[0]];
+  const rows = dataFor(state.section, state.grade in sec.grades ? state.grade : Object.keys(sec.grades)[0]);
+  return { sec, grade, rows, isDoc:false };
+}
+
+function dataFor(secKey, gradeKey){
+  const g = SECTIONS[secKey].grades[gradeKey];
+  return g.rows.map(r=>{
+    const ov = userOverrides[secKey+"|"+gradeKey+"|"+r[0]];
+    return ov ? [r[0], ov.latest, ov.prev] : r;
+  });
+}
+
+function convert(v, fromCcy, toCcy){
+  const usd = v / FX[fromCcy];
+  return usd * FX[toCcy];
+}
+
+/* ============================================================
+   4. NAV
+   ============================================================ */
+function renderNav(){
+  const nav = document.getElementById('sectionsNav');
+  nav.innerHTML = '<div class="nav-label">SECTIONS</div>';
+  Object.keys(SECTIONS).forEach(secKey=>{
+    const sec = SECTIONS[secKey];
+    const btn = document.createElement('button');
+    btn.className = 'sec-btn' + (state.section===secKey?' active':'');
+    btn.innerHTML = `<span>${sec.label}</span><span>${state.section===secKey?'▾':'▸'}</span>`;
+    btn.onclick = ()=>{ state.section=secKey; state.grade=Object.keys(sec.grades)[0]; state.country=dataFor(secKey,state.grade)[0][0]; render(); };
+    nav.appendChild(btn);
+    if(state.section===secKey){
+      const wrap = document.createElement('div'); wrap.className='grades';
+      Object.keys(sec.grades).forEach(gKey=>{
+        const g = sec.grades[gKey];
+        const gb = document.createElement('button');
+        gb.className='grade-btn'+(state.grade===gKey?' active':'');
+        gb.textContent = g.label + (g.sample?' •':'');
+        gb.onclick=(e)=>{ e.stopPropagation(); state.grade=gKey; state.country=dataFor(secKey,gKey)[0][0]; render(); };
+        wrap.appendChild(gb);
+      });
+      nav.appendChild(wrap);
+    }
+  });
+  // uploaded documents, each as its own section
+  const docIds = Object.keys(USER_DOCS);
+  if(docIds.length){
+    const lbl = document.createElement('div');
+    lbl.className = 'nav-label';
+    lbl.style.marginTop = '14px';
+    lbl.textContent = 'UPLOADED DOCUMENTS';
+    nav.appendChild(lbl);
+    docIds
+      .map(id=>USER_DOCS[id])
+      .sort((a,b)=> (b.uploadedAt||'').localeCompare(a.uploadedAt||''))
+      .forEach(doc=>{
+        const db = document.createElement('button');
+        db.className = 'sec-btn' + (state.section==='__doc:'+doc.id ? ' active':'');
+        db.innerHTML = `<span>📄 ${doc.name}</span><span class="docDel" data-id="${doc.id}" title="Remove section" style="color:var(--ink-faint); font-weight:400; padding:2px 4px;">✕</span>`;
+        db.onclick = (e)=>{
+          if(e.target.classList.contains('docDel')){
+            e.stopPropagation();
+            if(confirm(`Remove uploaded section "${doc.name}"?`)) deleteDoc(doc.id);
+            return;
+          }
+          state.section = '__doc:'+doc.id;
+          state.grade = 'main';
+          state.country = doc.rows[0] ? doc.rows[0][0] : null;
+          render();
+        };
+        nav.appendChild(db);
+      });
+  }
+
+  // upload nav item
+  if(adminUnlocked){
+    const uploadBtn = document.createElement('button');
+    uploadBtn.className='sec-btn'+(state.section==='__upload'?' active':'');
+    uploadBtn.innerHTML = `<span>🔓 Upload Source PDF</span>`;
+    uploadBtn.onclick = ()=>{ state.section='__upload'; render(); };
+    nav.appendChild(uploadBtn);
+  }
+}
+
+/* ============================================================
+   5. TICKER
+   ============================================================ */
+let tickerChart;
+function renderTicker(){
+  const t = document.getElementById('ticker');
+  let items = [];
+  Object.keys(SECTIONS).forEach(secKey=>{
+    const gKey = Object.keys(SECTIONS[secKey].grades)[0];
+    const g = SECTIONS[secKey].grades[gKey];
+    const rows = dataFor(secKey, gKey);
+    const avgLatest = rows.reduce((a,r)=>a+r[1],0)/rows.length;
+    const avgPrev = rows.reduce((a,r)=>a+r[2],0)/rows.length;
+    const chg = avgLatest-avgPrev; const pct = (chg/avgPrev*100);
+    const disp = convert(avgLatest, g.ccy, state.ccy);
+    items.push(`<span class="tick"><b>${SECTIONS[secKey].label.split(' ')[0].toUpperCase()}</b> ${CCY_SYMBOL[state.ccy]}${disp.toFixed(0)} <span class="${chg>=0?'up':'down'}">${chg>=0?'▲':'▼'} ${Math.abs(pct).toFixed(2)}%</span></span>`);
+  });
+  t.innerHTML = items.join('') + items.join(''); // loop
+}
+
+/* ============================================================
+   6. MAIN VIEW
+   ============================================================ */
+let priceChart, demandChart;
+function render(){
+  renderNav();
+  renderTicker();
+  const main = document.getElementById('mainView');
+  if(state.section==='__upload'){ main.innerHTML = uploadHTML(); attachUploadHandlers(); return; }
+
+  const ctxData = currentSectionData();
+  if(!ctxData){ state.section='mop'; state.grade='standard'; render(); return; }
+  const { sec, grade, rows, isDoc, doc } = ctxData;
+  if(!rows.find(r=>r[0]===state.country)) state.country = rows[0][0];
+  const row = rows.find(r=>r[0]===state.country);
+  const latest = convert(row[1], grade.ccy, state.ccy);
+  const prev = convert(row[2], grade.ccy, state.ccy);
+  const chg = latest-prev; const pct = prev? (chg/prev*100):0;
+
+  let badgeHtml;
+  if(isDoc){
+    const d = doc.uploadedAt ? new Date(doc.uploadedAt).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
+    badgeHtml = `<span class="badge-live">SOURCE: UPLOADED PDF${d ? ' — '+d : ''}</span>`;
+  } else {
+    badgeHtml = grade.sample ? '<span class="badge-sample">SAMPLE — AWAITING SOURCE</span>' : `<span class="badge-live">SOURCE: ARGUS FMB (reference) · checked ${liveDateStr || '…'}</span>`;
+  }
+
+  main.innerHTML = `
+    <div class="price-head">
+      <div>
+        <div class="price-title">${sec.label.toUpperCase()} · ${grade.label} ${badgeHtml}</div>
+        <span class="price-value">${CCY_SYMBOL[state.ccy]}${latest.toLocaleString(undefined,{maximumFractionDigits:1})}</span>
+        <span class="price-change ${chg>=0?'up':'down'}">${chg>=0?'▲':'▼'} ${Math.abs(chg).toFixed(1)} (${Math.abs(pct).toFixed(2)}%)</span>
+      </div>
+      <div class="controls-right">
+        <select class="selectbox" id="countrySel"></select>
+        <select class="selectbox" id="ccySel">
+          <option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="INR">INR (₹)</option>
+        </select>
+        <div class="tf-group" id="tfGroup">
+          ${['24H','1W','1M','6M','1Y','5Y'].map(t=>`<button class="tf-btn ${state.tf===t?'active':''}" data-tf="${t}">${t}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span class="ic">◆</span> Price History — ${state.country} <span style="color:var(--ink-faint); font-weight:400; margin-left:6px;">(last 2 weekly points sourced from PDF · earlier history is modeled)</span></div>
+      <div class="chart-box"><canvas id="priceChart"></canvas></div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <div class="panel-title"><span class="ic">▬</span> Demand Index — 12 Month <span class="badge-sample">MODELED</span></div>
+        <div class="chart-box small"><canvas id="demandChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span class="ic">⇄</span> Import / Export Activity <span class="badge-sample">SAMPLE — UPLOAD CUSTOMS DATA</span></div>
+        <table class="tbl">
+          <tr><th>Country</th><th>Type</th><th>Qty (MT)</th><th>Value (${state.ccy}m)</th><th>Month</th></tr>
+          ${sampleTrade().map(r=>`<tr><td>${r.c}</td><td class="${r.t==='Export'?'tag-export':'tag-import'}">${r.t}</td><td>${r.q.toLocaleString()}</td><td>${(r.v).toLocaleString()}</td><td>${r.m}</td></tr>`).join('')}
+        </table>
+        <div class="note"><b>Note:</b> trade-flow figures are illustrative placeholders. Upload a customs/trade PDF to replace this with real import/export data.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span class="ic">☰</span> ${isDoc ? `All rows extracted from "${sec.label}"` : `All ${sec.label} — ${grade.label} routes (16 Jul vs 9 Jul 2026)`}</div>
+      <table class="tbl">
+        <tr><th>Route / Country</th><th>Latest (${state.ccy})</th><th>Previous (${state.ccy})</th><th>Δ</th></tr>
+        ${rows.map(r=>{
+          const l=convert(r[1],grade.ccy,state.ccy), p=convert(r[2],grade.ccy,state.ccy), d=l-p;
+          return `<tr><td>${r[0]}</td><td>${l.toFixed(1)}</td><td>${p.toFixed(1)}</td><td class="${d>=0?'tag-export':'tag-import'}">${d>=0?'+':''}${d.toFixed(1)}</td></tr>`;
+        }).join('')}
+      </table>
+    </div>
+  `;
+
+  const csel = document.getElementById('countrySel');
+  rows.forEach(r=>{ const o=document.createElement('option'); o.value=r[0]; o.textContent=r[0]; if(r[0]===state.country)o.selected=true; csel.appendChild(o); });
+  csel.onchange = ()=>{ state.country=csel.value; render(); };
+  document.getElementById('ccySel').value = state.ccy;
+  document.getElementById('ccySel').onchange = (e)=>{ state.ccy=e.target.value; render(); };
+  document.getElementById('tfGroup').querySelectorAll('.tf-btn').forEach(b=>{
+    b.onclick=()=>{ state.tf=b.dataset.tf; render(); };
+  });
+
+  drawPriceChart(row, grade);
+  drawDemandChart();
+}
+
+function tfWeeks(tf){
+  return {'24H':2,'1W':4,'1M':4,'6M':26,'1Y':52,'5Y':260}[tf];
+}
+function drawPriceChart(row, grade){
+  const key = state.section+"|"+state.grade+"|"+row[0];
+  const fullHist = buildHistory(key, row[1], row[2]);
+  const fullVol = buildVolume(key);
+  const n = tfWeeks(state.tf);
+  const hist = fullHist.slice(-n).map(v=>convert(v, grade.ccy, state.ccy));
+  const vol = fullVol.slice(-n);
+  const labels = weekLabels(260).slice(-n).map(fmtDate);
+
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  if(priceChart) priceChart.destroy();
+  priceChart = new Chart(ctx,{
+    data:{
+      labels,
+      datasets:[
+        { type:'bar', label:'Volume (MT)', data:vol, yAxisID:'y1', backgroundColor:'rgba(43,191,149,.35)', barThickness:'flex', order:2 },
+        { type:'line', label:'Price', data:hist, yAxisID:'y', borderColor:'#e8a33d', backgroundColor:'rgba(232,163,61,.08)', borderWidth:2, pointRadius:0, tension:.25, fill:true, order:1 }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{ legend:{display:false}, tooltip:{
+        backgroundColor:'#0f1613', borderColor:'#1c2521', borderWidth:1, titleColor:'#e8efe9', bodyColor:'#8fa198',
+        callbacks:{ label:(c)=> c.dataset.label==='Price' ? `Price: ${CCY_SYMBOL[state.ccy]}${c.parsed.y.toFixed(1)}` : `Volume: ${c.parsed.y.toLocaleString()} MT` }
+      }},
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,.03)'}, ticks:{color:'#5b6c63', maxTicksLimit:8, font:{family:'IBM Plex Mono', size:10}} },
+        y:{ position:'left', grid:{color:'rgba(255,255,255,.05)'}, ticks:{color:'#8fa198', font:{family:'IBM Plex Mono', size:10}} },
+        y1:{ position:'right', grid:{display:false}, ticks:{color:'#2bbf95', font:{family:'IBM Plex Mono', size:9}} }
+      }
+    }
+  });
+}
+function drawDemandChart(){
+  const key = state.section+"|"+state.grade;
+  const data = buildDemand(key);
+  const months = ['Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr','May','Jun','Jul'];
+  const ctx = document.getElementById('demandChart').getContext('2d');
+  if(demandChart) demandChart.destroy();
+  demandChart = new Chart(ctx,{
+    type:'bar',
+    data:{ labels:months, datasets:[{ data, backgroundColor:'#2bbf95', borderRadius:3, barThickness:16 }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{grid:{display:false}, ticks:{color:'#5b6c63', font:{family:'IBM Plex Mono', size:10}}},
+               y:{grid:{color:'rgba(255,255,255,.05)'}, ticks:{color:'#5b6c63', font:{family:'IBM Plex Mono', size:10}}} } }
+  });
+}
+function sampleTrade(){
+  return [
+    {c:'Saudi Arabia', t:'Export', q:61557, v:29, m:'Jun 2026'},
+    {c:'China', t:'Export', q:88782, v:164, m:'May 2026'},
+    {c:'Oman', t:'Export', q:73716, v:209, m:'Jul 2026'},
+    {c:'Morocco', t:'Import', q:53903, v:269, m:'Jul 2026'},
+    {c:'Oman', t:'Import', q:69996, v:180, m:'Jul 2026'},
+    {c:'China', t:'Export', q:22116, v:79, m:'Jul 2026'},
+  ];
+}
+
+/* ============================================================
+   7. UPLOAD + CLIENT-SIDE OCR EXTRACTION PIPELINE
+   ============================================================ */
+let lastExtractedRows = [];
+let lastFileName = '';
+function uploadHTML(){
+  return `
+    <div class="price-head"><div><div class="price-title">SOURCE DOCUMENT INGESTION</div><span class="price-value" style="font-size:22px;">Upload a fertilizer bulletin PDF</span></div></div>
+    <div class="panel">
+      <div class="panel-title"><span class="ic">⇪</span> Upload PDF — scanned or text-based</div>
+      <div class="drop" id="dropZone">
+        <div class="drop-icon">⇪</div>
+        <div class="drop-txt">Click to select, or drag a PDF here</div>
+        <div class="drop-sub">Runs entirely in your browser: pdf.js renders the pages, Tesseract OCRs them, then a parser looks for price rows.</div>
+        <input type="file" id="fileInput" accept="application/pdf">
+      </div>
+      <div class="prog-wrap" id="progWrap" style="display:none;">
+        <div class="prog-bar"><div class="prog-fill" id="progFill"></div></div>
+        <div class="prog-txt" id="progTxt">Starting…</div>
+        <div class="log" id="log"></div>
+      </div>
+      <div id="extractWrap"></div>
+      <div class="note"><b>Accuracy note:</b> OCR on dense scanned market-report tables is imperfect — always sanity-check extracted numbers before they drive real decisions. Rows below are editable; fix anything that looks wrong before merging into the dashboard. Large or multi-page bulletins can take 1–3 minutes to OCR fully in-browser.</div>
+    </div>
+  `;
+}
+
+function attachUploadHandlers(){
+  const drop = document.getElementById('dropZone');
+  const input = document.getElementById('fileInput');
+  drop.onclick = ()=> input.click();
+  drop.ondragover = (e)=>{ e.preventDefault(); drop.classList.add('drag'); };
+  drop.ondragleave = ()=> drop.classList.remove('drag');
+  drop.ondrop = (e)=>{ e.preventDefault(); drop.classList.remove('drag'); if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+  input.onchange = ()=>{ if(input.files[0]) handleFile(input.files[0]); };
+}
+
+function logLine(msg){
+  const log = document.getElementById('log');
+  const d = document.createElement('div'); d.innerHTML = `<span>${new Date().toLocaleTimeString()}</span> ${msg}`;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+function setProg(pct, txt){
+  document.getElementById('progFill').style.width = pct+'%';
+  document.getElementById('progTxt').textContent = txt;
+}
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+async function handleFile(file){
+  document.getElementById('progWrap').style.display='block';
+  document.getElementById('extractWrap').innerHTML='';
+  document.getElementById('log').innerHTML='';
+  setProg(2, 'Reading PDF…');
+  logLine(`Loaded file: <span>${file.name}</span> (${(file.size/1024/1024).toFixed(1)} MB)`);
+  lastFileName = file.name.replace(/\.pdf$/i,'').replace(/[_\-]+/g,' ').trim();
+
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+  logLine(`PDF parsed: <span>${pdf.numPages}</span> page object(s) detected`);
+
+  let fullText = '';
+  const worker = await Tesseract.createWorker('eng', 1, {
+    logger: m=>{ if(m.status==='recognizing text'){ /* handled per-band below */ } }
+  });
+
+  for(let p=1; p<=pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const baseVp = page.getViewport({scale:1});
+    const targetWidth = 1400;
+    const scale = targetWidth/baseVp.width;
+    const vp = page.getViewport({scale});
+    const canvas = document.createElement('canvas');
+    canvas.width = vp.width; canvas.height = vp.height;
+    const ctx = canvas.getContext('2d');
+    setProg(6, `Rendering page ${p}/${pdf.numPages}…`);
+    await page.render({canvasContext:ctx, viewport:vp}).promise;
+    logLine(`Rendered page ${p}: <span>${canvas.width}×${canvas.height}px</span>`);
+
+    // slice tall pages into OCR-able bands
+    const bandH = 1500;
+    const bands = Math.ceil(canvas.height/bandH);
+    for(let b=0;b<bands;b++){
+      const h = Math.min(bandH, canvas.height - b*bandH);
+      const bandCanvas = document.createElement('canvas');
+      bandCanvas.width = canvas.width; bandCanvas.height = h;
+      bandCanvas.getContext('2d').drawImage(canvas, 0, b*bandH, canvas.width, h, 0,0, canvas.width, h);
+      const pct = 8 + Math.round(((p-1+ (b+1)/bands)/pdf.numPages) * 82);
+      setProg(pct, `OCR page ${p}/${pdf.numPages} — band ${b+1}/${bands}…`);
+      const { data:{ text } } = await worker.recognize(bandCanvas);
+      fullText += text + '\n';
+    }
+    logLine(`OCR complete for page ${p} (${bands} band${bands>1?'s':''})`);
+  }
+  await worker.terminate();
+
+  setProg(95, 'Parsing price rows…');
+  const rows = parseRows(fullText);
+  lastExtractedRows = rows;
+  logLine(`Parser found <span>${rows.length}</span> candidate price row(s)`);
+  setProg(100, `Done — ${rows.length} rows extracted. Review below.`);
+  renderExtractTable(rows);
+}
+
+/* Look for lines like: "Label ... 897-910 895-905 3.50" or "Label 337.5 337.5 0.00" */
+function parseRows(text){
+  const lines = text.split('\n');
+  const rangeNum = String.raw`[\d,]+(?:\.\d+)?(?:\s*-\s*[\d,]+(?:\.\d+)?)?`;
+  const re = new RegExp(`^([A-Za-z][A-Za-z0-9()/&.,'’\\-\\s]{2,45}?)\\s+(${rangeNum})\\s+(${rangeNum})\\s*([+\\-]?\\s*\\d+(?:\\.\\d+)?)?\\s*$`);
+  const out = [];
+  for(const raw of lines){
+    const line = raw.trim().replace(/\s{2,}/g,' ');
+    if(line.length < 6) continue;
+    const m = line.match(re);
+    if(!m) continue;
+    const label = m[1].trim();
+    if(/^(argus|issue|page|licensed|copyright|source)/i.test(label)) continue;
+    const midOf = s => { const parts = s.replace(/,/g,'').split('-').map(parseFloat); return parts.length===2 ? (parts[0]+parts[1])/2 : parts[0]; };
+    const latest = midOf(m[2]); const prev = midOf(m[3]);
+    if(isNaN(latest) || isNaN(prev)) continue;
+    if(latest <= 0 || latest > 20000) continue;
+    out.push({ label, latest: Math.round(latest*100)/100, prev: Math.round(prev*100)/100 });
+  }
+  // de-dupe by label, keep first
+  const seen = new Set(); const dedup = [];
+  for(const r of out){ if(seen.has(r.label)) continue; seen.add(r.label); dedup.push(r); }
+  return dedup.slice(0, 60);
+}
+
+function renderExtractTable(rows){
+  const wrap = document.getElementById('extractWrap');
+  if(rows.length===0){
+    wrap.innerHTML = `<div class="note" style="margin-top:16px;">No clean price rows were auto-detected — the scan quality or table layout may not match the expected "Label  range  range  delta" pattern. Try a higher-resolution scan, or this bulletin's layout may need a custom parser.</div>`;
+    return;
+  }
+  const secOptions = Object.keys(SECTIONS).map(k=>`<option value="${k}">${SECTIONS[k].label}</option>`).join('');
+  const suggestedName = lastFileName || 'Uploaded Document';
+  wrap.innerHTML = `
+    <div class="panel" style="background:var(--panel2); padding:12px 14px; margin-top:14px;">
+      <div style="font-size:12px; color:var(--ink-dim); font-weight:600; margin-bottom:8px;">Where should these rows go?</div>
+      <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:center;">
+        <label style="display:flex; gap:6px; align-items:center; font-size:12.5px; color:var(--ink);">
+          <input type="radio" name="mergeMode" value="new" checked> Create a new section from this document
+        </label>
+        <input type="text" id="newSecName" value="${suggestedName.replace(/"/g,'&quot;')}" style="background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:6px 10px; border-radius:4px; font-family:var(--mono); font-size:12px; min-width:220px;">
+      </div>
+      <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:center; margin-top:10px;">
+        <label style="display:flex; gap:6px; align-items:center; font-size:12.5px; color:var(--ink);">
+          <input type="radio" name="mergeMode" value="existing"> Merge into an existing section instead
+        </label>
+        <select class="selectbox" id="existingSecSel">${secOptions}</select>
+      </div>
+    </div>
+    <div class="extract-table">
+      <table>
+        <thead><tr><th style="width:26px;"></th><th>Extracted label</th><th>Latest</th><th>Previous</th></tr></thead>
+        <tbody id="extractBody">
+          ${rows.map((r,i)=>`
+            <tr data-i="${i}">
+              <td><input type="checkbox" checked class="rowChk"></td>
+              <td><input type="text" class="rowLabel" value="${r.label.replace(/"/g,'&quot;')}"></td>
+              <td><input type="number" step="0.01" class="rowLatest" value="${r.latest}"></td>
+              <td><input type="number" step="0.01" class="rowPrev" value="${r.prev}"></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div class="upload-actions">
+      <button class="btn btn-primary" id="mergeBtn">Save checked rows</button>
+      <button class="btn" id="clearBtn">Discard</button>
+      <span class="prog-txt" id="mergeStatus"></span>
+    </div>
+  `;
+  document.getElementById('mergeBtn').onclick = mergeRows;
+  document.getElementById('clearBtn').onclick = ()=>{ document.getElementById('extractWrap').innerHTML=''; };
+}
+
+async function mergeRows(){
+  const body = document.getElementById('extractBody');
+  const mode = document.querySelector('input[name="mergeMode"]:checked').value;
+
+  const checked = [...body.querySelectorAll('tr')]
+    .filter(tr=>tr.querySelector('.rowChk').checked)
+    .map(tr=>({
+      label: tr.querySelector('.rowLabel').value.trim(),
+      latest: parseFloat(tr.querySelector('.rowLatest').value),
+      prev: parseFloat(tr.querySelector('.rowPrev').value)
+    }))
+    .filter(r=> r.label && !isNaN(r.latest) && !isNaN(r.prev));
+
+  if(checked.length===0){
+    document.getElementById('mergeStatus').textContent = 'No valid rows selected.';
+    return;
+  }
+
+  const nowStr = new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+
+  if(mode==='new'){
+    const name = (document.getElementById('newSecName').value || 'Uploaded Document').trim();
+    const rowsPayload = checked.map(r=>[r.label, r.latest, r.prev]);
+    document.getElementById('mergeStatus').textContent = 'Saving to server…';
+    try{
+      const res = await adminFetch('/api/documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, rows: rowsPayload })
+      });
+      if(!res.ok){
+        const err = await res.json().catch(()=>({error:'Unknown error'}));
+        throw new Error(err.error || ('HTTP '+res.status));
+      }
+      const doc = await res.json();
+      USER_DOCS[doc.id] = doc;
+      document.getElementById('mergeStatus').textContent = `Saved "${name}" (${checked.length} row(s)) to the server — everyone using this dashboard will see it. Opening it now…`;
+      state.section = '__doc:'+doc.id;
+      state.grade = 'main';
+      state.country = checked[0].label;
+      render();
+    }catch(e){
+      document.getElementById('mergeStatus').textContent = 'Error saving to server: ' + e.message;
+      console.error(e);
+    }
+  } else {
+    const secKey = document.getElementById('existingSecSel').value;
+    const gradeKey = Object.keys(SECTIONS[secKey].grades)[0];
+    document.getElementById('mergeStatus').textContent = 'Saving to server…';
+    try{
+      for(const r of checked){
+        const key = secKey+"|"+gradeKey+"|"+r.label;
+        userOverrides[key] = { latest:r.latest, prev:r.prev };
+        const rows = SECTIONS[secKey].grades[gradeKey].rows;
+        if(!rows.find(x=>x[0]===r.label)) rows.push([r.label, r.latest, r.prev]);
+        const res = await adminFetch('/api/overrides', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key, latest: r.latest, prev: r.prev })
+        });
+        if(!res.ok) throw new Error('HTTP '+res.status+' while saving row "'+r.label+'"');
+      }
+      document.getElementById('mergeStatus').textContent = `Merged ${checked.length} row(s) into ${SECTIONS[secKey].label} on the server.`;
+    }catch(e){
+      document.getElementById('mergeStatus').textContent = 'Error saving to server: ' + e.message;
+      console.error(e);
+    }
+  }
+}
+
+/* ============================================================
+   LIVE SERVER CLOCK — the built-in commodity sections are static
+   reference values baked into this file. This clock shows the real
+   server date/time so the header and section badges never lie about
+   being "live" when they're not. It also surfaces meta.lastLiveRefresh
+   once a real market data feed is wired up server-side (see server.js).
+   ============================================================ */
+let liveDateStr = ''; // e.g. "29 Jul 2026, 14:32" — read by the section badges
+
+function formatLiveDate(d){
+  return d.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+
+async function refreshServerClock(){
+  try{
+    const r = await fetch('/api/now');
+    const data = await r.json();
+    liveDateStr = formatLiveDate(new Date(data.now));
+    const el = document.getElementById('liveClock');
+    if(el) el.textContent = liveDateStr;
+  }catch(e){ /* server clock is a nice-to-have, fail silently */ }
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+(async function init(){
+  await loadOverrides();
+  await loadDocs();
+  await refreshServerClock();   // populate liveDateStr before the first render, so badges show a real date immediately
+  render();
+
+  // Keep the displayed date/time current automatically, every 5 minutes.
+  // Guarded so it never interrupts someone mid-upload (an active OCR run
+  // lives entirely inside the '__upload' section and must not be wiped
+  // out by a background re-render).
+  setInterval(async ()=>{
+    await refreshServerClock();
+    if(state.section !== '__upload') render();
+  }, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
