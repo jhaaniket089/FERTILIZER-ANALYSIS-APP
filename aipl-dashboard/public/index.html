@@ -140,7 +140,7 @@ table.tbl tr:hover td{background:var(--panel2);}
       </div>
     </div>
     <div class="header-right">
-      
+      <button id="adminLoginBtn" class="btn" style="font-size:11.5px; padding:7px 12px;">🔐 Admin Login</button>
       <div class="sync" style="margin-left:16px;">🕒 Reference data checked: <span id="liveClock">—</span></div>
     </div>
   </header>
@@ -266,7 +266,7 @@ function buildDemand(key){
 /* ============================================================
    3. State + persisted uploads (window.storage, personal scope)
    ============================================================ */
-let state = { section:"mop", grade:"standard", country:"Vancouver", ccy:"USD", tf:"1Y" };
+let state = { section:"mop", grade:"standard", country:"Vancouver", ccy:"USD", tf:"1Y", compareIds:[], compareRoute:null };
 let userOverrides = {}; // key -> {latest, prev} merged into an existing SECTIONS grade — loaded from server
 let USER_DOCS = {};     // docId -> { id, name, uploadedAt, rows:[[label,latest,prev],...] } — loaded from server, shared by every user
 
@@ -483,6 +483,15 @@ function renderNav(){
         };
         nav.appendChild(db);
       });
+
+    if(docIds.length >= 2){
+      const cmpBtn = document.createElement('button');
+      cmpBtn.className = 'sec-btn' + (state.section==='__compare' ? ' active':'');
+      cmpBtn.style.marginTop = '4px';
+      cmpBtn.innerHTML = `<span>📊 Compare Documents</span>`;
+      cmpBtn.onclick = ()=>{ state.section='__compare'; render(); };
+      nav.appendChild(cmpBtn);
+    }
   }
 
   // upload nav item
@@ -522,8 +531,10 @@ let priceChart, demandChart;
 function render(){
   renderNav();
   renderTicker();
+  updateAdminButton();
   const main = document.getElementById('mainView');
   if(state.section==='__upload'){ main.innerHTML = uploadHTML(); attachUploadHandlers(); return; }
+  if(state.section==='__compare'){ main.innerHTML = compareHTML(); attachCompareHandlers(); return; }
 
   const ctxData = currentSectionData();
   if(!ctxData){ state.section='mop'; state.grade='standard'; render(); return; }
@@ -915,6 +926,164 @@ async function mergeRows(){
 }
 
 /* ============================================================
+   8. COMPARE DOCUMENTS — pick 2+ uploaded weekly PDFs and see how a
+      given route's price moved across those weeks. Pure frontend:
+      reuses USER_DOCS already loaded from the server, no new
+      endpoints needed.
+   ============================================================ */
+let compareChart;
+
+function compareHTML(){
+  const docs = Object.values(USER_DOCS).sort((a,b)=> (a.uploadedAt||'').localeCompare(b.uploadedAt||''));
+
+  // default: select all docs the first time this view is opened
+  if(state.compareIds.length===0) state.compareIds = docs.map(d=>d.id);
+  const selectedDocs = docs.filter(d=> state.compareIds.includes(d.id));
+
+  // routes common to ALL selected docs (so the chart never has gaps)
+  const commonRoutes = selectedDocs.length
+    ? selectedDocs.reduce((acc,d)=>{
+        const labels = new Set(d.rows.map(r=>r[0]));
+        return acc===null ? labels : new Set([...acc].filter(x=>labels.has(x)));
+      }, null)
+    : new Set();
+  const commonList = [...(commonRoutes||[])].sort();
+  if(!state.compareRoute || !commonList.includes(state.compareRoute)) state.compareRoute = commonList[0] || null;
+
+  // union of ALL routes across selected docs, for the full table below
+  const unionRoutes = [...selectedDocs.reduce((acc,d)=>{ d.rows.forEach(r=>acc.add(r[0])); return acc; }, new Set())].sort();
+
+  return `
+    <div class="price-head"><div><div class="price-title">MULTI-WEEK COMPARISON</div><span class="price-value" style="font-size:22px;">Compare uploaded documents</span></div></div>
+
+    <div class="panel">
+      <div class="panel-title"><span class="ic">☑</span> Select which uploaded documents to compare (${selectedDocs.length} of ${docs.length} selected)</div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        ${docs.map(d=>{
+          const checked = state.compareIds.includes(d.id);
+          const dateStr = d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
+          return `<label style="display:flex; align-items:center; gap:6px; background:var(--panel2); border:1px solid var(--line); padding:6px 10px; border-radius:5px; font-size:12px; cursor:pointer;">
+            <input type="checkbox" class="cmpDocChk" data-id="${d.id}" ${checked?'checked':''}>
+            📄 ${d.name} <span style="color:var(--ink-faint);">(${dateStr})</span>
+          </label>`;
+        }).join('')}
+      </div>
+      ${selectedDocs.length < 2 ? `<div class="note">Select at least 2 documents to compare.</div>` : ''}
+    </div>
+
+    ${selectedDocs.length >= 2 ? `
+      <div class="panel">
+        <div class="panel-title"><span class="ic">◆</span> Price trend across selected weeks
+          <select class="selectbox" id="compareRouteSel" style="margin-left:auto;"></select>
+        </div>
+        ${commonList.length===0
+          ? `<div class="note">None of the selected documents share a route/label in common — their OCR-extracted names don't match exactly (e.g. "Vancouver" vs "Vancouver "). Edit the labels to match when you next upload, or select fewer/different documents.</div>`
+          : `<div class="chart-box"><canvas id="compareChart"></canvas></div>`
+        }
+      </div>
+
+      <div class="panel">
+        <div class="panel-title"><span class="ic">☰</span> Full comparison table — all routes, all selected weeks</div>
+        <div style="overflow-x:auto;">
+        <table class="tbl">
+          <tr>
+            <th>Route / Country</th>
+            ${selectedDocs.map(d=>{
+              const dateStr = d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString('en-GB',{day:'2-digit',month:'short'}) : d.name;
+              return `<th>${dateStr}</th>`;
+            }).join('')}
+            <th>Change (first → last)</th>
+          </tr>
+          ${unionRoutes.map(route=>{
+            const vals = selectedDocs.map(d=>{
+              const row = d.rows.find(r=>r[0]===route);
+              return row ? row[1] : null;
+            });
+            const present = vals.filter(v=>v!==null);
+            const change = present.length>=2 ? present[present.length-1]-present[0] : null;
+            return `<tr>
+              <td>${route}</td>
+              ${vals.map(v=> `<td>${v===null?'<span style="color:var(--ink-faint);">—</span>':v.toFixed(1)}</td>`).join('')}
+              <td class="${change===null?'':(change>=0?'tag-export':'tag-import')}">${change===null?'—':(change>=0?'+':'')+change.toFixed(1)}</td>
+            </tr>`;
+          }).join('')}
+        </table>
+        </div>
+        <div class="note"><b>Note:</b> "—" means that route wasn't found in that document's OCR extraction — check the original PDF if a number seems to be unexpectedly missing.</div>
+      </div>
+    ` : ''}
+  `;
+}
+
+function attachCompareHandlers(){
+  document.querySelectorAll('.cmpDocChk').forEach(chk=>{
+    chk.onchange = ()=>{
+      const id = chk.dataset.id;
+      if(chk.checked) state.compareIds = [...new Set([...state.compareIds, id])];
+      else state.compareIds = state.compareIds.filter(x=>x!==id);
+      render();
+    };
+  });
+
+  const routeSel = document.getElementById('compareRouteSel');
+  if(!routeSel) return;
+
+  const docs = Object.values(USER_DOCS).sort((a,b)=> (a.uploadedAt||'').localeCompare(b.uploadedAt||''));
+  const selectedDocs = docs.filter(d=> state.compareIds.includes(d.id));
+  const commonRoutes = selectedDocs.reduce((acc,d)=>{
+    const labels = new Set(d.rows.map(r=>r[0]));
+    return acc===null ? labels : new Set([...acc].filter(x=>labels.has(x)));
+  }, null);
+  const commonList = [...(commonRoutes||[])].sort();
+  if(commonList.length===0) return;
+
+  commonList.forEach(route=>{
+    const o = document.createElement('option');
+    o.value = route; o.textContent = route;
+    if(route===state.compareRoute) o.selected = true;
+    routeSel.appendChild(o);
+  });
+  routeSel.onchange = ()=>{ state.compareRoute = routeSel.value; drawCompareChart(); };
+
+  drawCompareChart();
+}
+
+function drawCompareChart(){
+  const canvas = document.getElementById('compareChart');
+  if(!canvas || !state.compareRoute) return;
+  const docs = Object.values(USER_DOCS)
+    .filter(d=> state.compareIds.includes(d.id))
+    .sort((a,b)=> (a.uploadedAt||'').localeCompare(b.uploadedAt||''));
+
+  const labels = docs.map(d=> d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit'}) : d.name);
+  const data = docs.map(d=>{
+    const row = d.rows.find(r=>r[0]===state.compareRoute);
+    return row ? row[1] : null;
+  });
+
+  const ctx = canvas.getContext('2d');
+  if(compareChart) compareChart.destroy();
+  compareChart = new Chart(ctx,{
+    type:'line',
+    data:{ labels, datasets:[{
+      label: state.compareRoute, data, borderColor:'#e8a33d', backgroundColor:'rgba(232,163,61,.1)',
+      borderWidth:2, pointRadius:4, pointBackgroundColor:'#e8a33d', tension:.2, fill:true, spanGaps:true
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{
+        backgroundColor:'#0f1613', borderColor:'#1c2521', borderWidth:1, titleColor:'#e8efe9', bodyColor:'#8fa198',
+        callbacks:{ label:(c)=> `${state.compareRoute}: ${c.parsed.y===null?'no data':c.parsed.y.toFixed(1)}` }
+      }},
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,.03)'}, ticks:{color:'#5b6c63', font:{family:'IBM Plex Mono', size:10}} },
+        y:{ grid:{color:'rgba(255,255,255,.05)'}, ticks:{color:'#8fa198', font:{family:'IBM Plex Mono', size:10}} }
+      }
+    }
+  });
+}
+
+/* ============================================================
    LIVE SERVER CLOCK — the built-in commodity sections are static
    reference values baked into this file. This clock shows the real
    server date/time so the header and section badges never lie about
@@ -940,11 +1109,30 @@ async function refreshServerClock(){
 /* ============================================================
    INIT
    ============================================================ */
+function updateAdminButton(){
+  const btn = document.getElementById('adminLoginBtn');
+  if(!btn) return;
+  if(adminUnlocked){
+    btn.textContent = '🔓 Admin: logged in (click to log out)';
+    btn.onclick = ()=>{
+      if(confirm('Log out of admin mode?')){
+        lockAdmin();
+        state.section = 'mop'; state.grade = 'standard';
+        render();
+      }
+    };
+  } else {
+    btn.textContent = '🔐 Admin Login';
+    btn.onclick = showAdminLogin;
+  }
+}
+
 (async function init(){
   await loadOverrides();
   await loadDocs();
   await refreshServerClock();   // populate liveDateStr before the first render, so badges show a real date immediately
   render();
+  updateAdminButton();
 
   // Keep the displayed date/time current automatically, every 5 minutes.
   // Guarded so it never interrupts someone mid-upload (an active OCR run
